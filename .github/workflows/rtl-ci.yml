@@ -1,0 +1,39 @@
+name: RTL CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Verilator
+        run: sudo apt-get update && sudo apt-get install -y verilator
+      - name: Lint RTL
+        run: verilator --lint-only -Wall --top-module half_adder rtl/*.v
+
+  simulate:
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Icarus Verilog
+        run: sudo apt-get update && sudo apt-get install -y iverilog
+      - name: Run testbenches
+        run: |
+          iverilog -g2012 -o sim.out rtl/*.v tb/*.v
+          vvp sim.out | tee sim.log
+          ! grep -q "FAIL" sim.log
+
+  synthesize:
+    needs: simulate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Yosys
+        run: sudo apt-get update && sudo apt-get install -y yosys
+      - name: Synthesize and report
+        run: yosys -p "read_verilog -sv rtl/*.v; synth -top half_adder; stat"
